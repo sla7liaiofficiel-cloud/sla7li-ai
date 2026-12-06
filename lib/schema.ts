@@ -1,3 +1,4 @@
+
 import { sql } from 'drizzle-orm';
 import {
   pgTable,
@@ -105,12 +106,22 @@ export const reviews = pgTable(
   ]
 );
 
-export const staffUsers = pgTable('staff_user', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  email: text('email').notNull().unique(),
-  passwordHash: text('password_hash').notNull(),
-  role: text('role')
-});
+export const staffUsers = pgTable(
+  'staff_user',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    email: text('email').notNull().unique(),
+    passwordHash: text('password_hash').notNull(),
+    role: text('role'),
+    craftsmanId: uuid('craftsman_id')
+      .references(() => craftsmen.id, { onDelete: 'set null' })
+  },
+  t => [
+    uniqueIndex('staff_user_craftsman_unique')
+      .on(t.craftsmanId)
+      .where(sql`${t.craftsmanId} IS NOT NULL`)
+  ]
+);
 
 export const staffSessions = pgTable(
   'staff_session',
@@ -124,7 +135,6 @@ export const staffSessions = pgTable(
   t => [index('staff_session_expiry_idx').on(t.expiresAt)]
 );
 
-// Sla7li AI service orders
 export const serviceOrders = pgTable(
   'service_orders',
   {
