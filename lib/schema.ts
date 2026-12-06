@@ -1,3 +1,4 @@
+
 import { sql } from 'drizzle-orm';
 import {
   pgTable,
@@ -105,12 +106,21 @@ export const reviews = pgTable(
   ]
 );
 
-export const staffUsers = pgTable('staff_user', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  email: text('email').notNull().unique(),
-  passwordHash: text('password_hash').notNull(),
-  role: text('role')
-});
+export const staffUsers = pgTable(
+  'staff_user',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    email: text('email').notNull().unique(),
+    passwordHash: text('password_hash').notNull(),
+    role: text('role'),
+    craftsmanId: uuid('craftsman_id')
+      .references(() => craftsmen.id, { onDelete: 'set null' })
+  },
+  t => [
+    uniqueIndex('staff_user_craftsman_unique')
+      .on(t.craftsmanId)
+  ]
+);
 
 export const staffSessions = pgTable(
   'staff_session',
@@ -124,7 +134,6 @@ export const staffSessions = pgTable(
   t => [index('staff_session_expiry_idx').on(t.expiresAt)]
 );
 
-// Sla7li AI service orders
 export const serviceOrders = pgTable(
   'service_orders',
   {
@@ -136,12 +145,24 @@ export const serviceOrders = pgTable(
     customerPhone: text('customer_phone').notNull(),
     city: text('city').notNull(),
     serviceDescription: text('service_description').notNull(),
-    serviceAmount: numeric('service_amount', { precision: 12, scale: 2 }).notNull(),
-    platformFeePercent: numeric('platform_fee_percent', { precision: 5, scale: 2 })
+    serviceAmount: numeric('service_amount', {
+      precision: 12,
+      scale: 2
+    }).notNull(),
+    platformFeePercent: numeric('platform_fee_percent', {
+      precision: 5,
+      scale: 2
+    })
       .default('10')
       .notNull(),
-    platformFeeAmount: numeric('platform_fee_amount', { precision: 12, scale: 2 }).notNull(),
-    craftsmanAmount: numeric('craftsman_amount', { precision: 12, scale: 2 }).notNull(),
+    platformFeeAmount: numeric('platform_fee_amount', {
+      precision: 12,
+      scale: 2
+    }).notNull(),
+    craftsmanAmount: numeric('craftsman_amount', {
+      precision: 12,
+      scale: 2
+    }).notNull(),
     status: text('status')
       .$type<'new' | 'accepted' | 'in_progress' | 'completed' | 'cancelled'>()
       .default('new')
@@ -151,8 +172,12 @@ export const serviceOrders = pgTable(
       .default('unpaid')
       .notNull(),
     submissionToken: uuid('submission_token').notNull().unique(),
-    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .defaultNow()
+      .notNull()
   },
   t => [
     check('service_order_amount_check', sql`${t.serviceAmount} > 0`),
