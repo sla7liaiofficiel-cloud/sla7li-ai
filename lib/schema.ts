@@ -1,3 +1,4 @@
+
 import { sql } from 'drizzle-orm';
 import {
   pgTable,
@@ -151,6 +152,7 @@ export const serviceOrders = pgTable(
       .default('unpaid')
       .notNull(),
     submissionToken: uuid('submission_token').notNull().unique(),
+    customerAccessTokenHash: text('customer_access_token_hash'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
   },
@@ -171,5 +173,69 @@ export const serviceOrders = pgTable(
       .on(t.craftsmanId, t.status, t.createdAt),
     index('service_orders_status_idx')
       .on(t.status, t.createdAt)
+  ]
+);
+
+// Craftsman accounts
+export const craftsmanAccounts = pgTable(
+  'craftsman_account',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    craftsmanId: uuid('craftsman_id')
+      .notNull()
+      .references(() => craftsmen.id, { onDelete: 'cascade' }),
+    passwordHash: text('password_hash').notNull(),
+    createdAt: created(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .defaultNow()
+      .notNull()
+  },
+  t => [
+    uniqueIndex('craftsman_account_craftsman_idx').on(t.craftsmanId)
+  ]
+);
+
+// Craftsman sessions
+export const craftsmanSessions = pgTable(
+  'craftsman_session',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => craftsmanAccounts.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull()
+  },
+  t => [
+    index('craftsman_session_expiry_idx').on(t.expiresAt)
+  ]
+);
+
+// Private service messages
+export const serviceMessages = pgTable(
+  'service_messages',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    serviceOrderId: uuid('service_order_id')
+      .notNull()
+      .references(() => serviceOrders.id, { onDelete: 'cascade' }),
+    senderType: text('sender_type')
+      .$type<'customer' | 'craftsman'>()
+      .notNull(),
+    senderName: text('sender_name').notNull(),
+    body: text('body').notNull(),
+    createdAt: created(),
+    readAt: timestamp('read_at', { withTimezone: true })
+  },
+  t => [
+    check(
+      'service_message_sender_check',
+      sql`${t.senderType} in ('customer','craftsman')`
+    ),
+    check(
+      'service_message_body_check',
+      sql`length(trim(${t.body})) between 1 and 3000`
+    ),
+    index('service_messages_order_idx')
+      .on(t.serviceOrderId, t.createdAt)
   ]
 );
