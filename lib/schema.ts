@@ -1,3 +1,4 @@
+
 import { sql } from 'drizzle-orm';
 import {
   pgTable,
@@ -171,5 +172,59 @@ export const serviceOrders = pgTable(
       .on(t.craftsmanId, t.status, t.createdAt),
     index('service_orders_status_idx')
       .on(t.status, t.createdAt)
+  ]
+);
+
+// =====================================
+// SLA7LI AI - PRIVATE CHAT SYSTEM
+// =====================================
+
+// One private conversation per service order.
+export const conversations = pgTable(
+  'conversation',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    serviceOrderId: uuid('service_order_id')
+      .notNull()
+      .unique()
+      .references(() => serviceOrders.id, { onDelete: 'cascade' }),
+    craftsmanId: uuid('craftsman_id')
+      .notNull()
+      .references(() => craftsmen.id, { onDelete: 'cascade' }),
+    customerTokenHash: text('customer_token_hash').notNull().unique(),
+    createdAt: created()
+  },
+  t => [
+    index('conversation_craftsman_created_idx')
+      .on(t.craftsmanId, t.createdAt)
+  ]
+);
+
+// Messages sent by the customer or craftsman.
+export const messages = pgTable(
+  'message',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    senderRole: text('sender_role')
+      .$type<'customer' | 'craftsman'>()
+      .notNull(),
+    body: text('body').notNull(),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    createdAt: created()
+  },
+  t => [
+    check(
+      'message_sender_role_check',
+      sql`${t.senderRole} in ('customer','craftsman')`
+    ),
+    check(
+      'message_body_length_check',
+      sql`length(trim(${t.body})) between 1 and 4000`
+    ),
+    index('message_conversation_created_idx')
+      .on(t.conversationId, t.createdAt)
   ]
 );
