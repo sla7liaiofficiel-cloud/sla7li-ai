@@ -85,58 +85,73 @@ ON staff_session(expires_at);
 -- Sla7li AI service orders
 CREATE TABLE IF NOT EXISTS service_orders (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-
-  craftsman_id uuid NOT NULL
-    REFERENCES craftsman(id),
-
+  craftsman_id uuid NOT NULL REFERENCES craftsman(id),
   customer_name text NOT NULL,
   customer_phone text NOT NULL,
   city text NOT NULL,
   service_description text NOT NULL,
-
-  service_amount numeric(12,2) NOT NULL
-    CHECK (service_amount > 0),
-
+  service_amount numeric(12,2) NOT NULL CHECK (service_amount > 0),
   platform_fee_percent numeric(5,2) NOT NULL DEFAULT 10
     CHECK (platform_fee_percent = 10),
-
   platform_fee_amount numeric(12,2) NOT NULL
     CHECK (platform_fee_amount >= 0),
-
   craftsman_amount numeric(12,2) NOT NULL
     CHECK (craftsman_amount >= 0),
-
   status text NOT NULL DEFAULT 'new'
-    CHECK (
-      status IN (
-        'new',
-        'accepted',
-        'in_progress',
-        'completed',
-        'cancelled'
-      )
-    ),
-
+    CHECK (status IN ('new','accepted','in_progress','completed','cancelled')),
   payment_status text NOT NULL DEFAULT 'unpaid'
-    CHECK (
-      payment_status IN (
-        'unpaid',
-        'paid',
-        'refunded'
-      )
-    ),
-
+    CHECK (payment_status IN ('unpaid','paid','refunded')),
   submission_token uuid NOT NULL UNIQUE,
-
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE service_orders
+ADD COLUMN IF NOT EXISTS customer_access_token_hash text;
 
 CREATE INDEX IF NOT EXISTS service_orders_craftsman_idx
 ON service_orders(craftsman_id, status, created_at);
 
 CREATE INDEX IF NOT EXISTS service_orders_status_idx
 ON service_orders(status, created_at);
+
+-- Craftsman accounts
+CREATE TABLE IF NOT EXISTS craftsman_account (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  craftsman_id uuid NOT NULL UNIQUE
+    REFERENCES craftsman(id) ON DELETE CASCADE,
+  password_hash text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Craftsman login sessions
+CREATE TABLE IF NOT EXISTS craftsman_session (
+  token_hash text PRIMARY KEY,
+  account_id uuid NOT NULL
+    REFERENCES craftsman_account(id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS craftsman_session_expiry_idx
+ON craftsman_session(expires_at);
+
+-- Private messages for service orders
+CREATE TABLE IF NOT EXISTS service_messages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  service_order_id uuid NOT NULL
+    REFERENCES service_orders(id) ON DELETE CASCADE,
+  sender_type text NOT NULL
+    CHECK (sender_type IN ('customer','craftsman')),
+  sender_name text NOT NULL,
+  body text NOT NULL
+    CHECK (length(trim(body)) BETWEEN 1 AND 3000),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  read_at timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS service_messages_order_idx
+ON service_messages(service_order_id, created_at);
 `;
 
 let initialization: Promise<void> | undefined;
